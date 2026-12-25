@@ -1,0 +1,13 @@
+.git
+.env*
+.data
+.venv
+*.key
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+dist
+**/__pycache__
+**/*.sqlite*
+**/*.egg-info

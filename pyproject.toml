@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "docdrift"
+version = "1.0.0"
+description = "Check a pull request's root README against actual code changes"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = ["cryptography>=46,<51", "certifi>=2025.1.31"]
+
+[project.urls]
+Repository = "https://github.com/VinayKumar-06/DocDrift"
+Issues = "https://github.com/VinayKumar-06/DocDrift/issues"
+
+[project.scripts]
+docdrift = "docdrift.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[project.optional-dependencies]
+web = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1"]
+test = ["httpx>=0.28,<1", "pyyaml>=6,<7"]
+
+[tool.setuptools.package-data]
+"docdrift.api" = ["*.sql"]

@@ -1,0 +1,71 @@
+name: DocDrift CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Engine, Action and browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Install Python package and test tools
+        run: python -m pip install '.[web,test]'
+      - name: Run unit, API and publisher tests
+        run: |
+          for suite in core api action; do
+            python -m unittest discover -s "tests/$suite" || exit 1
+          done
+      - name: Verify labelled cases and package Action
+        run: |
+          python scripts/bundle.py
+          python eval/run.py > results.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          new = json.loads(Path('results.json').read_text())
+          old = json.loads(Path('eval/rules-results.json').read_text())
+          assert new['case_sha256'] == old['case_sha256'], 'Refresh the case baseline'
+          assert new['tp'] >= old['tp'] and new['fp'] <= old['fp'], 'Check missed or spurious findings'
+          assert not new['partial'] and not new['failed']
+          print(new)
+          PY
+      - name: Build client and install browser
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Test desktop and mobile against the API
+        run: |
+          python -m uvicorn docdrift.api.main:create_app --factory --port 8765 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8765/health
+          cd web
+          SHOTS="$RUNNER_TEMP/screens" npm test
+      - name: Save screenshots from the test session
+        if: github.event_name == 'push' && success()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: docdrift-screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 5

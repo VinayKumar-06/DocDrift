@@ -1,0 +1,10 @@
+name: DocDrift notification
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+permissions: {}
+jobs:
+  notify:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "Review requested. No pull request checkout is needed."

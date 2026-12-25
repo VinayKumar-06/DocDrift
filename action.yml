@@ -1,0 +1,10 @@
+name: DocDrift
+description: Verify the pull request snapshot and maintain one README report
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -eu
+        cd "$GITHUB_ACTION_PATH"
+        PYTHONPATH="$GITHUB_ACTION_PATH/src" python3 -m docdrift.action

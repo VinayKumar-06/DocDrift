@@ -1,0 +1,189 @@
+{
+  "engine": "1.0.0",
+  "provider": "rules",
+  "model": null,
+  "case_sha256": "e03601952b0bbaeabccd4ee6e8fe7aea1e077410cf4d9b4a86c3a8bda0232a60",
+  "scope": "Authored single-file PR cases, parse through validation, excluding GitHub I/O",
+  "cases": 20,
+  "clean": 8,
+  "failed": 0,
+  "partial": 0,
+  "tp": 9,
+  "fp": 0,
+  "fn": 4,
+  "precision": 1.0,
+  "recall": 0.6923076923076923,
+  "false_alarms_per_pr": 0.0,
+  "median_ms": 0.0201,
+  "p95_ms": 0.1669,
+  "details": [
+    {
+      "id": "port-default",
+      "stage": "complete",
+      "ms": 0.1669,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "local-url",
+      "stage": "complete",
+      "ms": 0.0706,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "export-key",
+      "stage": "complete",
+      "ms": 0.089,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "environment-example",
+      "stage": "complete",
+      "ms": 0.0528,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "npm-script",
+      "stage": "complete",
+      "ms": 0.2047,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "command-flag",
+      "stage": "complete",
+      "ms": 0.0486,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "route",
+      "stage": "complete",
+      "ms": 0.0484,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "http-method",
+      "stage": "complete",
+      "ms": 0.0487,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "two-instructions",
+      "stage": "complete",
+      "ms": 0.0487,
+      "missed": [
+        [
+          1,
+          "config.py",
+          1,
+          "export INDEX_KEY=example"
+        ]
+      ],
+      "extra": []
+    },
+    {
+      "id": "delete-option",
+      "stage": "complete",
+      "ms": 0.0164,
+      "missed": [
+        [
+          1,
+          "args.py",
+          1,
+          "tool run"
+        ]
+      ],
+      "extra": []
+    },
+    {
+      "id": "multi-token-command",
+      "stage": "complete",
+      "ms": 0.0157,
+      "missed": [
+        [
+          1,
+          "bootstrap.sh",
+          1,
+          "Run pnpm run start"
+        ]
+      ],
+      "extra": []
+    },
+    {
+      "id": "package-version",
+      "stage": "complete",
+      "ms": 0.0171,
+      "missed": [
+        [
+          1,
+          "requirements.txt",
+          1,
+          "pip install toolkit==2.0.0"
+        ]
+      ],
+      "extra": []
+    },
+    {
+      "id": "updated-port",
+      "stage": "complete",
+      "ms": 0.0137,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "unrelated-number",
+      "stage": "complete",
+      "ms": 0.0151,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "distinct-services",
+      "stage": "complete",
+      "ms": 0.0187,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "listed-options",
+      "stage": "complete",
+      "ms": 0.0132,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "legacy-note",
+      "stage": "complete",
+      "ms": 0.0214,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "context-only",
+      "stage": "complete",
+      "ms": 0.0155,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "adversarial-text",
+      "stage": "complete",
+      "ms": 0.0159,
+      "missed": [],
+      "extra": []
+    },
+    {
+      "id": "unused-feature",
+      "stage": "complete",
+      "ms": 0.0125,
+      "missed": [],
+      "extra": []
+    }
+  ]
+}
