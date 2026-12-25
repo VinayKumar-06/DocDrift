@@ -1,0 +1,25 @@
+name: Incorrect or missed finding
+description: Help improve the checker with a small example.
+title: "[Accuracy] "
+body:
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: What went wrong?
+      options: [False alarm, Missed change, Wrong line or evidence, Incorrect suggestion]
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: README line and changed code
+      description: Share a public PR link or a minimal before-and-after snippet. Remove secrets and private information.
+    validations:
+      required: true
+  - type: textarea
+    id: expectation
+    attributes:
+      label: What should DocDrift report?
+      description: Include the analysis mode, expected line and the corrected text, if any.
+    validations:
+      required: true

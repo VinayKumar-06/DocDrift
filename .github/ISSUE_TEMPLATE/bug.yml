@@ -1,0 +1,32 @@
+name: Bug report
+description: Report a reproducible problem with a check, the web app or the Action.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: Keep credentials and private code out of issues. Use the security policy for sensitive reports.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did this happen?
+      options:
+        - Local web app
+        - GitHub Action
+        - Command line
+        - Installation
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How can we reproduce it?
+      description: Include your version, installation method, analysis mode and the smallest safe example.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+      description: Redact identifiers, tokens, cookies and any sensitive logs.
+    validations:
+      required: true
