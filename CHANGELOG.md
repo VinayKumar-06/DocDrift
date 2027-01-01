@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Rules mode now flags stale exact numeric versions in README pip install commands when the same package pin changes in a requirements file.
+
 ## 1.1.0 · First public release
 
 - Check a public GitHub PR against its root README from the browser, CLI or GitHub Actions.

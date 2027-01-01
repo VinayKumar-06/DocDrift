@@ -1,7 +1,7 @@
 import unittest
 from dataclasses import replace
 
-from docdrift.core import CheckError, Pull, Snapshot
+from docdrift.core import CheckError, Pull, Snapshot, analyze
 from docdrift.core.github import parse_files, readme_lines, root_readme
 from docdrift.core.decision import hints, model_input, validate
 from docdrift.core.network import strict_json
@@ -11,7 +11,9 @@ def file(patch, name="service.py", additions=1, deletions=1):
     return dict(filename=name, patch=patch, additions=additions, deletions=deletions)
 
 
-def snapshot(doc="Port: 3000", old="Port = 3000", new="Port = 8000"):
+def snapshot(
+    doc="Port: 3000", old="Port = 3000", new="Port = 8000", *, name="service.py"
+):
     patch = f"@@ -7 +8 @@\n-{old}\n+{new}"
     return Snapshot(
         Pull("owner/repo", 1),
@@ -19,7 +21,7 @@ def snapshot(doc="Port: 3000", old="Port = 3000", new="Port = 8000"):
         "b" * 40,
         "README.md",
         ("# Service", "", doc),
-        *parse_files([file(patch)], 1, "README.md"),
+        *parse_files([file(patch, name)], 1, "README.md"),
     )
 
 
@@ -241,3 +243,49 @@ class ScopeRegression(unittest.TestCase):
                 hints(s),
                 [candidate(original=s.lines[2], suggestion="npm run start && reboot")],
             )
+
+
+class PipPinRegression(unittest.IsolatedAsyncioTestCase):
+    async def test_updates_exact_pip_pin_with_both_requirement_citations(self):
+        for doc, expected in [
+            ("pip install toolkit==1.4.2", "pip install toolkit==2.0.0"),
+            (
+                "With Python 3.12, run `python -m pip install toolkit==1.4.2`.",
+                "With Python 3.12, run `python -m pip install toolkit==2.0.0`.",
+            ),
+        ]:
+            with self.subTest(doc=doc):
+                name = "deploy/requirements-prod.txt"
+                s = snapshot(doc, "toolkit==1.4.2", "toolkit==2.0.0", name=name)
+                report = await analyze(s, None)
+                self.assertEqual(len(report.findings), 1)
+                finding = report.findings[0]
+                self.assertEqual((finding.line, finding.suggestion), (3, expected))
+                self.assertEqual((finding.evidence.file, finding.evidence.line), (name, 8))
+                self.assertEqual(finding.paired_evidence.line, 7)
+
+    async def test_ignores_versions_outside_the_matching_install_pin(self):
+        for doc in (
+            "Compatible with Python 1.4.2.",
+            "pip install other==1.4.2",
+            "pip install toolkit==2.0.0",
+            "pip install toolkit>=1.4.2",
+            "pip install toolkit==1.4.20",
+            "Formerly run `pip install toolkit==1.4.2`.",
+            "Compare with `pip install toolkit==1.4.2 toolkit==2.0.0`.",
+        ):
+            with self.subTest(doc=doc):
+                s = snapshot(doc, "toolkit==1.4.2", "toolkit==2.0.0", name="requirements.txt")
+                self.assertFalse((await analyze(s, None)).findings)
+
+    async def test_ignores_ambiguous_requirement_updates(self):
+        patch = "@@ -7 +8,2 @@\n-toolkit==1.4.2\n+toolkit==2.0.0\n+toolkit==3.0.0"
+        s = snapshot("pip install toolkit==1.4.2")
+        changes, *_ = parse_files(
+            [file(patch, "requirements.txt", additions=2)], 1, s.readme_path
+        )
+        self.assertFalse((await analyze(replace(s, changes=changes), None)).findings)
+
+    async def test_does_not_infer_versions_from_other_files(self):
+        s = snapshot("pip install toolkit==1.4.2", "toolkit==1.4.2", "toolkit==2.0.0")
+        self.assertFalse((await analyze(s, None)).findings)

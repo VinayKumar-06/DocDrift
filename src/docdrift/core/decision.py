@@ -5,7 +5,7 @@ from dataclasses import asdict
 import json
 import re
 
-from .types import CheckError, Finding, Hint, Snapshot
+from .types import Change, CheckError, Finding, Hint, Snapshot
 
 TOKEN = re.compile(r"--[a-zA-Z][\w-]*|[a-zA-Z_][\w-]*|\d+|[^\w\s]|\w+")
 ENV = re.compile(r"[A-Z][A-Z0-9_]{2,}")
@@ -21,6 +21,16 @@ FIELDS = {
 }
 RANK = {"high": 0, "medium": 1, "low": 2}
 MAX_HINTS = 300
+PIN = (
+    r"(?P<package>[a-zA-Z0-9](?:[a-zA-Z0-9_.-]*[a-zA-Z0-9])?)"
+    r"==(?P<version>[0-9]+(?:\.[0-9]+)*)"
+)
+REQUIREMENTS_FILE = re.compile(r"requirements(?:[-_.][a-zA-Z0-9_.-]+)?\.txt")
+REQUIREMENT_PIN = re.compile(rf"[ \t]*{PIN}(?:[ \t]+#[^\n]*)?[ \t]*")
+PIP_COMMAND = re.compile(
+    rf"(?:^[ \t]*(?:\$[ \t]+)?|`)(?:python3?[ \t]+-m[ \t]+)?"
+    rf"pip[ \t]+install[ \t]+{PIN}(?=[ \t]*(?:`|$))"
+)
 
 
 def category(text, token=""):
@@ -53,8 +63,74 @@ def _spans(text):
     ]
 
 
+def _requirement_pin(change: Change):
+    name = change.file.rsplit("/", 1)[-1]
+    if len(change.text) <= 1500 and REQUIREMENTS_FILE.fullmatch(name):
+        return REQUIREMENT_PIN.fullmatch(change.text)
+    return None
+
+
+def _pip_pin_update(line: str, old: Change, new: Change):
+    """Only transfer an exact version between matching package names."""
+    if (
+        old.file != new.file or old.hunk != new.hunk
+        or (old.side, new.side) != ("removed", "added")
+    ):
+        return None
+    before, after = _requirement_pin(old), _requirement_pin(new)
+    if not before or not after:
+        return None
+    commands = list(PIP_COMMAND.finditer(line))
+    if len(commands) != 1:
+        return None
+    doc = commands[0]
+    if (doc["package"], doc["version"]) != (before["package"], before["version"]):
+        return None
+    if after["package"] != before["package"] or after["version"] == before["version"]:
+        return None
+    start, end = doc.span("version")
+    return line[:start] + after["version"] + line[end:]
+
+
+def _pip_pin_hints(snapshot: Snapshot):
+    docs = defaultdict(list)
+    for n, line in enumerate(snapshot.lines, 1):
+        if len(line) <= 2000:
+            commands = list(PIP_COMMAND.finditer(line))
+            if len(commands) == 1:
+                doc = commands[0]
+                docs[(doc["package"], doc["version"])].append((n, line))
+    if not docs:
+        return []
+
+    pairs = defaultdict(lambda: {"removed": [], "added": []})
+    added_pins = set()
+    for change in snapshot.changes:
+        if pin := _requirement_pin(change):
+            key = (change.file, change.hunk, pin["package"])
+            pairs[key][change.side].append((change, pin["version"]))
+            if change.side == "added":
+                added_pins.add((pin["package"], pin["version"]))
+
+    result = []
+    for (_, _, package), sides in pairs.items():
+        if len(sides["removed"]) != 1 or len(sides["added"]) != 1:
+            continue
+        old, version = sides["removed"][0]
+        new, _ = sides["added"][0]
+        if (package, version) in added_pins:
+            continue
+        for n, line in docs.get((package, version), ()):
+            replacement = _pip_pin_update(line, old, new)
+            if replacement is not None:
+                result.append(Hint(n, old.id, new.id, "command", replacement))
+                if len(result) >= MAX_HINTS:
+                    return result
+    return result
+
+
 def hints(snapshot: Snapshot):
-    """Index single-token substitutions by exact surrounding code within a hunk."""
+    """Match exact substitutions within a hunk, including whole pip version pins."""
     docs = defaultdict(list)
     for n, line in enumerate(snapshot.lines, 1):
         if len(line) <= 2000:
@@ -62,7 +138,7 @@ def hints(snapshot: Snapshot):
                 docs[m.group()].append((n, m.start(), m.end()))
     index = defaultdict(lambda: {"added": [], "removed": []})
     for change in snapshot.changes:
-        if len(change.text) > 1500:
+        if len(change.text) > 1500 or _requirement_pin(change):
             continue
         spans = _spans(change.text)
         if len(spans) > 60:
@@ -70,7 +146,9 @@ def hints(snapshot: Snapshot):
         for m in spans:
             key = (change.hunk, change.text[: m.start()], change.text[m.end() :])
             index[key][change.side].append((change, m.group()))
-    result = []
+    result = _pip_pin_hints(snapshot)
+    if len(result) >= MAX_HINTS:
+        return tuple(result)
     work = 0
     for (_, before, after), sides in index.items():
         if len(sides["removed"]) != 1 or len(sides["added"]) != 1:
@@ -231,8 +309,6 @@ def _candidate(item, snapshot, evidence, matches):
         or not change.text.strip()
     ):
         return None
-    if not _literal_scope(original, fix, change, snapshot.changes):
-        return None
     linked = [m for m in matches if m.line == n and change.id in (m.added, m.removed)]
     if linked:
         exact = [m for m in linked if m.replacement == fix]
@@ -240,7 +316,10 @@ def _candidate(item, snapshot, evidence, matches):
             return None
         pair = exact[0]
         old, new = evidence[pair.removed], evidence[pair.added]
-        strong = _high_scope(original, old.text, new.text, pair.category)
+        exact_pin = _pip_pin_update(original, old, new) == fix
+        if not exact_pin and not _literal_scope(original, fix, change, snapshot.changes):
+            return None
+        strong = exact_pin or _high_scope(original, old.text, new.text, pair.category)
         confidence = "high" if strong else "medium"
         return Finding(
             n,
@@ -253,6 +332,9 @@ def _candidate(item, snapshot, evidence, matches):
             new,
             old,
         )
+
+    if not _literal_scope(original, fix, change, snapshot.changes):
+        return None
 
     # Less regular edits still need support for every new literal. A deletion
     # alone cannot justify inventing a replacement. Reject new markup and URLs.
@@ -362,7 +444,10 @@ def rule_candidates(snapshot, matches):
     for hint in matches:
         line = snapshot.lines[hint.line - 1]
         old, new = changes[hint.removed], changes[hint.added]
-        if not _literal_scope(line, hint.replacement, new, snapshot.changes):
+        exact_pin = _pip_pin_update(line, old, new) == hint.replacement
+        if not exact_pin and not _literal_scope(
+            line, hint.replacement, new, snapshot.changes
+        ):
             continue
         if re.search(
             r"(?i)\b(previously|formerly|legacy|old|deprecated|before|optional|alternative|example|historical)\b",
@@ -372,7 +457,8 @@ def rule_candidates(snapshot, matches):
         if len({h.replacement for h in matches if h.line == hint.line}) != 1:
             continue
         if hint.category == "command" and not (
-            new.file.endswith("package.json")
+            exact_pin
+            or new.file.endswith("package.json")
             or "--" in line
             or _high_scope(line, old.text, new.text, "command")
         ):
@@ -385,9 +471,15 @@ def rule_candidates(snapshot, matches):
             line, old.text, new.text, "endpoint"
         ):
             continue
-        a, b = next(
-            (a, b) for a, b in zip(_tokens(old.text), _tokens(new.text)) if a != b
-        )
+        if exact_pin:
+            a = _requirement_pin(old)["version"]
+            b = _requirement_pin(new)["version"]
+            reason = f"The pinned version changed from {a} to {b} in {new.file}."
+        else:
+            a, b = next(
+                (a, b) for a, b in zip(_tokens(old.text), _tokens(new.text)) if a != b
+            )
+            reason = f"The {hint.category} changed from {a} to {b} in {new.file}."
         results.append(
             dict(
                 line=hint.line,
@@ -396,7 +488,7 @@ def rule_candidates(snapshot, matches):
                 evidence_id=new.id,
                 evidence_file=new.file,
                 confidence="medium",
-                reason=f"The {hint.category} changed from {a} to {b} in {new.file}.",
+                reason=reason,
             )
         )
     return results

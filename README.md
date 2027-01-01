@@ -54,7 +54,7 @@ Open [localhost on port 8766](http://127.0.0.1:8766), paste a [public PR link](h
 
 | Choose a mode | What it checks | Where the code goes |
 | --- | --- | --- |
-| **Rules only** | Literal changes to ports, flags, routes, commands and variable names | Reads GitHub and compares locally |
+| **Rules only** | Literal changes to ports, flags, routes, commands, pinned pip versions and variable names | Reads GitHub and compares locally |
 | **Model-assisted** | Additional contradictions that need context | Sends the numbered README and patch data to your selected provider |
 
 Connect OpenAI, Gemini, Claude, Grok or a configured OpenAI-compatible endpoint under **Models**. Saved API keys are encrypted on the server. [Configure a provider and review limits →](docs/guide.md#configuration)
@@ -99,13 +99,13 @@ The `pull_request` workflow only sends a notification. The separate publisher lo
 
 ## How accurate is it?
 
-The rules engine returned **9 correct findings, 0 false alarms and 4 misses** across 20 authored cases, eight of them clean. This small regression set measures specific examples. Performance on unfamiliar repositories can differ.
+The rules engine returned **10 correct findings, 0 false alarms and 3 misses** across 20 authored cases, eight of them clean. This small regression set measures specific examples. Performance on unfamiliar repositories can differ.
 
 | Precision | Recall | False alarms per case | Median local time |
 | ---: | ---: | ---: | ---: |
-| 100% | 69.2% | 0 | 0.0201 ms |
+| 100% | 76.9% | 0 | 0.0574 ms |
 
-Timing covers parsing through validation in memory. It excludes GitHub requests, model calls and queue time. Misses include a removed flag, a multi-token command, a package version and a variable example. [Inspect the results](eval/rules-results.json) or [run the evaluation](CONTRIBUTING.md).
+Timing covers parsing through validation in memory. It excludes GitHub requests, model calls and queue time. Misses include a removed flag, a multi-token command and a variable example. [Inspect the results](eval/rules-results.json) or [run the evaluation](CONTRIBUTING.md).
 
 ## Project guide
 
