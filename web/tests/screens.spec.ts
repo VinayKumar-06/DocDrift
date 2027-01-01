@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 for (const width of [375, 1280]) {
   test("screens " + width, async ({ page }) => {
+    // Seven image captures share the test budget on a software-rendered runner.
+    if (process.env.SHOTS) test.setTimeout(90_000);
     await page.setViewportSize({ width, height: 850 });
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
@@ -14,6 +16,7 @@ for (const width of [375, 1280]) {
         await page.screenshot({
           path: process.env.SHOTS + "/" + name + width + ".png",
           fullPage: true,
+          animations: "disabled",
         });
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
@@ -29,7 +32,11 @@ for (const width of [375, 1280]) {
     await model.press("Home");
     await page.getByRole("button", { name: "Reset rotation" }).click();
     await page.getByRole("button", { name: "Play motion" }).click();
-    await page.getByRole("heading", { level: 1 }).click();
+    // Freeze the WebGL loop as well as CSS animations during captures.
+    await page.getByRole("button", { name: "Pause motion" }).click();
+    await expect(
+      page.getByRole("button", { name: "Play motion" }),
+    ).toBeVisible();
     await page.mouse.move(0, 0);
     if (process.env.SHOTS)
       await page.screenshot({
@@ -46,12 +53,23 @@ for (const width of [375, 1280]) {
     await page.keyboard.press("Control+k");
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
-    for (const name of ["History", "Action setup", "Models", "Check"]) {
+    for (const [name, heading] of [
+      ["History", "Check history"],
+      ["Action setup", "Review every pull request"],
+      ["Models", "Connect a model"],
+      ["Check", "Keep docs in sync."],
+    ]) {
       await page
         .getByRole("navigation")
         .getByText(name, { exact: true })
         .click();
-      await page.waitForTimeout(450);
+      await expect(
+        page.getByRole("heading", { level: 1, name: heading }),
+      ).toBeVisible();
+      if (name === "Check")
+        await expect(
+          page.getByRole("button", { name: "Play motion" }),
+        ).toBeVisible();
       await shot(name.replace(" ", ""));
     }
     await page.getByLabel("Toggle theme").click();
